@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#123b73"><link rel="manifest" href="manifest.webmanifest">
+<title>College Step Attendance</title><link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head><body>
+<header><div class="brand">COLLEGE STEP <small>STAFF ATTENDANCE</small></div><button id="logout" class="secondary hidden">Log out</button></header>
+<main>
+<section id="login" class="panel narrow"><h1>Staff login</h1><p>Sign in with the account provided by your manager.</p>
+<label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label>
+<button id="loginBtn">Sign in</button><p id="loginMsg" class="msg"></p></section>
+<section id="employee" class="hidden"><div class="welcome"><h1 id="hello">Attendance</h1><p id="today"></p></div>
+<div class="cards"><article><span>Check-in</span><strong id="inTime">—</strong></article><article><span>Check-out</span><strong id="outTime">—</strong></article><article><span>Status</span><strong id="status">Not marked</strong></article></div>
+<div class="panel"><h2>Mark attendance</h2><p>Take a live selfie and allow location access. You must be within 100 metres of the office.</p>
+<video id="video" autoplay playsinline muted class="camera hidden"></video><canvas id="canvas" class="hidden"></canvas>
+<div class="actions"><button id="cameraBtn" class="secondary">Open camera</button><button id="captureBtn" class="secondary" disabled>Capture selfie</button></div>
+<img id="preview" class="preview hidden" alt="Captured attendance selfie">
+<div class="actions"><button id="checkinBtn" disabled>Selfie check-in</button><button id="checkoutBtn" disabled class="secondary">Selfie check-out</button></div><p id="attendanceMsg" class="msg"></p></div></section>
+<section id="manager" class="hidden"><div class="welcome"><h1>Manager dashboard</h1><p id="managerDate"></p></div>
+<div class="cards"><article><span>Present</span><strong id="presentCount">0</strong></article><article><span>Late</span><strong id="lateCount">0</strong></article><article><span>Checked out</span><strong id="outCount">0</strong></article></div>
+<div class="panel"><div class="bar"><h2>Today's attendance</h2><button id="refreshBtn" class="secondary">Refresh</button></div>
+<div class="tablewrap"><table><thead><tr><th>Employee</th><th>In</th><th>Out</th><th>Status</th><th>Selfie / GPS</th></tr></thead><tbody id="rows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
+<button id="csvBtn" class="secondary">Download today's CSV</button><p id="managerMsg" class="msg"></p></div></section>
+</main><footer>College Step • Attendance data is stored online when connected to the configured Supabase project.</footer>
+<script src="config.js"></script><script src="app.js"></script></body></html>
