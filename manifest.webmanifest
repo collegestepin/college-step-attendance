@@ -1,0 +1,9 @@
+{
+  "name": "College Step Staff Attendance",
+  "short_name": "CS Attendance",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f3f6fb",
+  "theme_color": "#123b73",
+  "icons": []
+}
