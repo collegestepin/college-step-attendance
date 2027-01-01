@@ -1,8 +1,8 @@
 // College Step bulk staff invitation Edge Function.
-// Required custom secrets: SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY,
+// Required custom secrets: COLLEGE_STEP_PUBLISHABLE_KEY, COLLEGE_STEP_SECRET_KEY,
 // RESEND_API_KEY, INVITE_FROM_EMAIL, APP_REDIRECT_URL.
 // SUPABASE_URL is supplied by the Supabase Edge Runtime.
-// Never put SUPABASE_SECRET_KEY in browser code or GitHub Pages.
+// Never put COLLEGE_STEP_SECRET_KEY in browser code or GitHub Pages.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
@@ -45,8 +45,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const publishableKey = Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
-  const secretKey = Deno.env.get("SUPABASE_SECRET_KEY");
+  const publishableKey = Deno.env.get("COLLEGE_STEP_PUBLISHABLE_KEY");
+  const secretKey = Deno.env.get("COLLEGE_STEP_SECRET_KEY");
   const resendKey = Deno.env.get("RESEND_API_KEY");
   const from = Deno.env.get("INVITE_FROM_EMAIL");
   const redirectTo = Deno.env.get("APP_REDIRECT_URL");
