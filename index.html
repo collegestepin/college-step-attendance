@@ -9,7 +9,8 @@
 <main>
 <section id="login" class="panel narrow"><h1>Staff login</h1><p>Sign in with the account provided by your manager.</p>
 <label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label>
-<button id="loginBtn">Sign in</button><p id="loginMsg" class="msg"></p></section>
+<button id="loginBtn">Sign in</button><p><a href="#" id="forgotPassword">Forgot password?</a></p><p id="loginMsg" class="msg"></p></section>
+<section id="resetPanel" class="panel narrow hidden"><h1>Reset password</h1><p>Enter a new password for your College Step account.</p><label>New password<input id="newPassword" type="password" autocomplete="new-password" minlength="8"></label><label>Confirm password<input id="confirmPassword" type="password" autocomplete="new-password" minlength="8"></label><button id="savePasswordBtn">Save new password</button><p id="resetMsg" class="msg"></p></section>
 <section id="employee" class="hidden"><div class="welcome"><h1 id="hello">Attendance</h1><p id="today"></p></div>
 <div class="cards"><article><span>Check-in</span><strong id="inTime">—</strong></article><article><span>Check-out</span><strong id="outTime">—</strong></article><article><span>Status</span><strong id="status">Not marked</strong></article></div>
 <div class="panel"><h2>Mark attendance</h2><p>Take a live selfie and allow location access. You must be within 100 metres of the office.</p>
