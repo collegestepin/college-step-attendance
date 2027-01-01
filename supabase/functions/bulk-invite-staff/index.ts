@@ -1,14 +1,17 @@
-// Bulk invite College Step staff. Deploy as a Supabase Edge Function.
-// Required secrets: SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY,
+// College Step bulk staff invitation Edge Function.
+// Required custom secrets: SUPABASE_PUBLISHABLE_KEY, SUPABASE_SECRET_KEY,
 // RESEND_API_KEY, INVITE_FROM_EMAIL, APP_REDIRECT_URL.
-// The caller must be signed in as an active manager/admin. No passwords are created or returned.
+// SUPABASE_URL is supplied by the Supabase Edge Runtime.
+// Never put SUPABASE_SECRET_KEY in browser code or GitHub Pages.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+const allowedOrigin = "https://collegestepin.github.io";
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": allowedOrigin,
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
 };
 
 type StaffInput = {
@@ -23,32 +26,48 @@ const json = (status: number, body: unknown) =>
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
+const escapeHtml = (value: string) =>
+  value.replace(/[&<>"']/g, (char) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[char] ?? char);
+
+const validEmail = (value: string) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  const origin = req.headers.get("Origin");
+  if (origin && origin !== allowedOrigin) {
+    return new Response("Origin not allowed", { status: 403 });
+  }
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
   if (req.method !== "POST") return json(405, { error: "Method not allowed" });
 
   const url = Deno.env.get("SUPABASE_URL");
-  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
-  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const publishableKey = Deno.env.get("SUPABASE_PUBLISHABLE_KEY");
+  const secretKey = Deno.env.get("SUPABASE_SECRET_KEY");
   const resendKey = Deno.env.get("RESEND_API_KEY");
   const from = Deno.env.get("INVITE_FROM_EMAIL");
   const redirectTo = Deno.env.get("APP_REDIRECT_URL");
 
-  if (!url || !anonKey || !serviceKey || !resendKey || !from || !redirectTo) {
+  if (!url || !publishableKey || !secretKey || !resendKey || !from || !redirectTo) {
     return json(500, { error: "Required Edge Function secrets are missing." });
   }
 
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) return json(401, { error: "Sign in as the manager first." });
 
-  const callerClient = createClient(url, anonKey, {
+  const callerClient = createClient(url, publishableKey, {
     global: { headers: { Authorization: authHeader } },
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const { data: callerData, error: callerError } = await callerClient.auth.getUser();
-  if (callerError || !callerData.user) return json(401, { error: "Invalid login session." });
+  if (callerError || !callerData.user) {
+    return json(401, { error: "Invalid login session." });
+  }
 
-  const admin = createClient(url, serviceKey, {
+  const admin = createClient(url, secretKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
@@ -58,8 +77,7 @@ Deno.serve(async (req) => {
     .eq("id", callerData.user.id)
     .maybeSingle();
 
-  if (profileError || !callerProfile ||
-      !callerProfile.is_active ||
+  if (profileError || !callerProfile || callerProfile.is_active !== true ||
       !["manager", "admin"].includes(callerProfile.role)) {
     return json(403, { error: "Only an active manager or admin can invite staff." });
   }
@@ -78,16 +96,28 @@ Deno.serve(async (req) => {
 
   const seen = new Set<string>();
   for (const person of staff) {
-    if (!person.full_name?.trim() || !person.email?.trim() ||
-        !person.designation?.trim()) {
-      return json(400, { error: "Every staff record needs full_name, email and designation." });
+    if (!person || typeof person.full_name !== "string" ||
+        typeof person.email !== "string" || typeof person.designation !== "string") {
+      return json(400, { error: "Each staff record needs full_name, email and designation." });
     }
     const email = person.email.trim().toLowerCase();
+    if (!person.full_name.trim() || !validEmail(email) ||
+        !["Team Leader", "Telecaller"].includes(person.designation.trim())) {
+      return json(400, { error: "Invalid name, email or designation for a staff record." });
+    }
     if (seen.has(email)) return json(400, { error: "Duplicate email in request: " + email });
     seen.add(email);
-    if (!["Team Leader", "Telecaller"].includes(person.designation.trim())) {
-      return json(400, { error: "Unsupported designation for " + email });
+  }
+
+  // Read the current Auth user pages once, rather than repeating the same lookup for each staff member.
+  const existingUsers = new Map<string, string>();
+  for (let page = 1; page <= 20; page++) {
+    const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) return json(500, { error: "Could not check existing Auth users." });
+    for (const user of data.users) {
+      if (user.email) existingUsers.set(user.email.toLowerCase(), user.id);
     }
+    if (data.users.length < 1000) break;
   }
 
   const results: Array<{ email: string; status: string; message?: string }> = [];
@@ -97,18 +127,12 @@ Deno.serve(async (req) => {
     const fullName = person.full_name.trim();
     const designation = person.designation.trim();
 
-    // Avoid silently overwriting or re-inviting an existing Auth account.
-    const { data: usersPage, error: usersError } = await admin.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    });
-    if (usersError) {
-      results.push({ email, status: "failed", message: "Could not check existing Auth users." });
-      continue;
-    }
-    const existing = usersPage.users.find((u) => u.email?.toLowerCase() === email);
-    if (existing) {
-      results.push({ email, status: "skipped", message: "Auth account already exists; no duplicate created." });
+    if (existingUsers.has(email)) {
+      results.push({
+        email,
+        status: "skipped_existing_auth_user",
+        message: "An Auth account already exists. No account, profile or email was changed.",
+      });
       continue;
     }
 
@@ -138,39 +162,57 @@ Deno.serve(async (req) => {
     });
 
     if (insertError) {
-      // Do not delete the Auth user automatically; preserve auditability for manual recovery.
-      results.push({ email, status: "failed", message: "Auth user created, but profile insert failed: " + insertError.message });
+      results.push({
+        email,
+        status: "auth_created_profile_failed",
+        message: "Auth account was created but profile insert failed. Do not retry blindly; reconcile this account first.",
+      });
       continue;
     }
 
     const inviteUrl = linkData.properties.action_link;
-    const mailResponse = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        Authorization: "Bearer " + resendKey,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        from,
-        to: [email],
-        subject: "College Step Attendance – Set up your staff login",
-        html: `<p>Hello ${fullName.replace(/[&<>"]/g, "")},</p>
+    const safeName = escapeHtml(fullName);
+    const safeUrl = escapeHtml(inviteUrl);
+    let mailResponse: Response;
+    try {
+      mailResponse = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + resendKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from,
+          to: [email],
+          subject: "College Step Attendance – Set up your staff login",
+          html: `<p>Hello ${safeName},</p>
 <p>You have been invited to College Step Staff Attendance.</p>
-<p><a href="${inviteUrl}">Accept invitation and set your password</a></p>
+<p><a href="${safeUrl}">Accept invitation and set your password</a></p>
 <p>If you were not expecting this invitation, please contact College Step management.</p>`,
-      }),
-    });
+        }),
+      });
+    } catch {
+      results.push({
+        email,
+        status: "profile_created_email_failed",
+        message: "Auth account and profile were created, but the email request failed. Resolve manually before retrying.",
+      });
+      continue;
+    }
 
     if (!mailResponse.ok) {
-      const detail = await mailResponse.text();
-      results.push({ email, status: "profile_created_email_failed", message: detail.slice(0, 300) });
+      results.push({
+        email,
+        status: "profile_created_email_failed",
+        message: "Auth account and profile were created, but Resend rejected the email. Check Resend sender configuration before retrying.",
+      });
     } else {
       results.push({ email, status: "invited" });
     }
   }
 
   return json(200, {
-    message: "Bulk invitation process completed. Review each result before retrying.",
+    message: "Invitation process finished. Review every result before any retry.",
     total: staff.length,
     results,
   });
