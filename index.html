@@ -5,7 +5,7 @@
 <title>College Step Attendance</title><link rel="stylesheet" href="style.css">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head><body>
-<header><div class="brand">COLLEGE STEP <small>STAFF ATTENDANCE</small></div><button id="logout" class="secondary hidden">Log out</button></header>
+<header><div class="brand"><img src="https://collegestep.in/images/home/logo/Logo.png" alt="College Step official logo"><span>STAFF ATTENDANCE</span></div><button id="logout" class="secondary hidden">Log out</button></header>
 <main>
 <section id="login" class="panel narrow"><h1>Staff login</h1><p>Sign in with the account provided by your manager.</p>
 <label>Email<input id="email" type="email" autocomplete="username"></label><label>Password<input id="password" type="password" autocomplete="current-password"></label>
@@ -24,4 +24,4 @@
 <div class="tablewrap"><table><thead><tr><th>Employee</th><th>In</th><th>Out</th><th>Status</th><th>Selfie / GPS</th></tr></thead><tbody id="rows"><tr><td colspan="5">Loading…</td></tr></tbody></table></div>
 <button id="csvBtn" class="secondary">Download today's CSV</button><p id="managerMsg" class="msg"></p></div><div class="panel"><div class="bar"><h2>Staff accounts</h2><button id="staffRefreshBtn" class="secondary">Refresh staff</button></div><p>Deactivate or reactivate staff access. Attendance history is retained.</p><div class="tablewrap"><table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Designation</th><th>Account</th><th>Action</th></tr></thead><tbody id="staffRows"><tr><td colspan="6">Loading staff…</td></tr></tbody></table></div><p id="staffMsg" class="msg"></p></div></section>
 </main><footer>College Step • Attendance data is stored online when connected to the configured Supabase project.</footer>
-<script src="config.js?v=20270102-3"></script><script src="app.js?v=20270102-3"></script></body></html>
+<script src="config.js?v=20270102-4"></script><script src="app.js?v=20270102-4"></script></body></html>
