@@ -12,6 +12,41 @@ async function uploadSelfie(kind){const path=`${user.id}/${dateKey()}-${kind}-${
 async function mark(kind){try{say("attendanceMsg","Checking GPS and uploading selfie…");const p=await getProof(),path=await uploadSelfie(kind),stamp=timeNow();let result;if(kind==="checkin"){const row={employee_id:user.id,attendance_date:dateKey(),checkin_time:stamp,checkin_selfie:path,checkin_lat:p.lat,checkin_lng:p.lng,checkin_accuracy:p.accuracy,status:stamp.slice(0,5)>C.LATE_AFTER?"Late":"Present"};result=await db.from("attendance").insert(row)}else{const row={checkout_time:stamp,checkout_selfie:path,checkout_lat:p.lat,checkout_lng:p.lng,checkout_accuracy:p.accuracy};result=await db.from("attendance").update(row).eq("employee_id",user.id).eq("attendance_date",dateKey()).not("checkin_time","is",null).is("checkout_time",null)}if(result.error)throw result.error;say("attendanceMsg",`${kind==="checkin"?"Check-in":"Check-out"} saved successfully.`);await loadEmployee()}catch(e){say("attendanceMsg",e.message)}}
 async function loadEmployee(){const {data,error}=await db.from("attendance").select("*").eq("employee_id",user.id).eq("attendance_date",dateKey()).maybeSingle();if(error){say("attendanceMsg",error.message);return} $("inTime").textContent=data?.checkin_time||"—";$("outTime").textContent=data?.checkout_time||"—";$("status").textContent=data?.status||"Not marked";$("checkinBtn").disabled=!!data?.checkin_time;$("checkoutBtn").disabled=!data?.checkin_time||!!data?.checkout_time}
 async function loadManager(){await loadStaff();const {data,error}=await db.from("attendance_today").select("*").eq("attendance_date",dateKey());if(error){say("managerMsg",error.message);return}latestRows=data||[];$("presentCount").textContent=latestRows.filter(x=>x.checkin_time).length;$("lateCount").textContent=latestRows.filter(x=>x.status==="Late").length;$("outCount").textContent=latestRows.filter(x=>x.checkout_time).length;$("rows").innerHTML=latestRows.map(x=>`<tr><td>${esc(x.full_name||x.email||"Employee")}</td><td>${esc(x.checkin_time||"—")}</td><td>${esc(x.checkout_time||"—")}</td><td>${esc(x.status||"Absent")}</td><td>${x.checkin_selfie?`<a href="#" data-photo="${esc(x.checkin_selfie)}">View selfie</a>`:"—"}${x.checkin_lat?`<br><a target="_blank" href="https://maps.google.com/?q=${x.checkin_lat},${x.checkin_lng}">GPS map</a>`:""}</td></tr>`).join("")||'<tr><td colspan="5">No attendance records yet.</td></tr>'}
+
+function parseStaffCsv(text){
+ const lines=text.replace(/^\uFEFF/,"").split(/\r?\n/).filter(x=>x.trim());
+ if(lines.length<2)throw Error("CSV must include a header and at least one staff row.");
+ const parseLine=line=>{const out=[];let v="",q=false;for(let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&line[i+1]==='"'&&q){v+='"';i++}else if(c==='"')q=!q;else if(c===","&&!q){out.push(v.trim());v=""}else v+=c}out.push(v.trim());if(q)throw Error("CSV contains an unmatched quote.");return out};
+ const headers=parseLine(lines[0]).map(x=>x.toLowerCase().replace(/\s+/g,"_"));
+ const ni=headers.indexOf("full_name"),ei=headers.indexOf("email"),di=headers.indexOf("designation");
+ if(ni<0||ei<0||di<0)throw Error("CSV headers must be full_name,email,designation.");
+ const staff=lines.slice(1).map(line=>{const r=parseLine(line);return {full_name:r[ni]||"",email:(r[ei]||"").toLowerCase(),designation:r[di]||""}}).filter(x=>x.full_name||x.email||x.designation);
+ if(staff.length>14)throw Error("Maximum 14 staff can be invited in one batch.");
+ const seen=new Set();
+ for(const p of staff){if(!p.full_name||! /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(p.email))throw Error("Check staff row: every person needs a valid name and email.");if(!["Team Leader","Telecaller"].includes(p.designation))throw Error("Designation must be exactly Team Leader or Telecaller.");if(seen.has(p.email))throw Error("Duplicate email found: "+p.email);seen.add(p.email)}
+ if(!staff.length)throw Error("No staff rows found.");
+ return staff;
+}
+$("bulkInviteBtn").onclick=async()=>{
+ const file=$("bulkStaffFile").files[0],button=$("bulkInviteBtn");
+ $("bulkInviteResults").innerHTML="";
+ if(!file){say("bulkInviteMsg","Choose the staff CSV file first.");return}
+ if(profile?.role!=="admin"&&profile?.role!=="manager"){say("bulkInviteMsg","Only Admin or Manager can invite staff.");return}
+ button.disabled=true;button.textContent="Inviting…";say("bulkInviteMsg","Checking staff file…");
+ try{
+  const staff=parseStaffCsv(await file.text());
+  say("bulkInviteMsg","Sending "+staff.length+" staff invitations. Please wait…");
+  const {data,error}=await db.functions.invoke("bulk-invite-staff",{body:{staff}});
+  if(error)throw error;
+  if(!data||!Array.isArray(data.results))throw Error(data?.error||"Unexpected response from invitation service.");
+  const rows=data.results.map(r=>"<tr><td>"+esc(r.email)+"</td><td>"+esc(r.status)+"</td><td>"+esc(r.message||"—")+"</td></tr>").join("");
+  $("bulkInviteResults").innerHTML='<div class="tablewrap"><table><thead><tr><th>Email</th><th>Result</th><th>Details</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  say("bulkInviteMsg","Completed: "+data.total+" processed. Review every result before retrying.");
+  await loadStaff();
+ }catch(e){say("bulkInviteMsg","Invitation not completed: "+(e.message||"Please try again."))}
+ finally{button.disabled=false;button.textContent="Invite all staff"}
+};
+
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 async function loadStaff(){const {data,error}=await db.from("profiles").select("id,full_name,email,phone,designation,role,is_active").order("full_name");if(error){say("staffMsg","Staff list: "+error.message);return}$("staffRows").innerHTML=(data||[]).map(x=>`<tr><td>${esc(x.full_name||"—")}</td><td>${esc(x.email||"—")}</td><td>${esc(x.phone||"—")}</td><td>${esc(x.designation||x.role||"—")}</td><td>${x.is_active?"Active":"Inactive"}</td><td><button class="secondary" data-edit-staff="${esc(x.id)}">Edit</button> <button class="secondary" data-toggle-staff="${esc(x.id)}" data-active="${x.is_active}">${x.is_active?"Deactivate":"Reactivate"}</button></td></tr>`).join("")||'<tr><td colspan="6">No staff profiles found.</td></tr>'}
 $("staffRows").onclick=async e=>{const edit=e.target.closest("[data-edit-staff]");if(edit){const {data,error}=await db.from("profiles").select("id,full_name,email,phone,designation,role").eq("id",edit.dataset.editStaff).single();if(error){say("staffMsg",error.message);return}$("editStaffId").value=data.id;$("editStaffName").value=data.full_name||"";$("editStaffEmail").value=data.email||"";$("editStaffPhone").value=data.phone||"";$("editStaffDesignation").value=data.designation||"";$("editStaffRole").value=data.role||"telecaller";$("staffEditor").classList.remove("hidden");return}const b=e.target.closest("[data-toggle-staff]");if(!b)return;const active=b.dataset.active==="true";if(!confirm((active?"Deactivate":"Reactivate")+" this staff account? Attendance history will be preserved."))return;const {error}=await db.from("profiles").update({is_active:!active,updated_at:new Date().toISOString()}).eq("id",b.dataset.toggleStaff);if(error){say("staffMsg",error.message);return}say("staffMsg","Staff status updated. Their next sign-in will be checked against account status.");await loadStaff()};
